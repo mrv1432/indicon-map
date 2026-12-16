@@ -92,7 +92,10 @@ export function createApp(getStore, { secure = true, onChange = async () => {} }
       const { data, tag } = name === 'content' ? await load(store) : await store.read(name)
       const result = await edit(data)
       if (name === 'content') { data.rev = (data.rev ?? 0) + 1; data.updatedAt = new Date().toISOString() }
-      try { await store.write(name, data, tag); return result } catch (e) { if (!(e instanceof Conflict) || i > 3) throw e }
+      try { await store.write(name, data, tag); return result } catch (e) {
+        if (!(e instanceof Conflict)) throw e
+        if (i > 3) { console.error(`${name} kept changing while saving`); throw new Fail(409, 'Someone else is saving at the same time. Nothing was saved. Try again in a moment.') }
+      }
     }
   }
 

@@ -24,9 +24,10 @@ export async function blobStore(prefix = '') {
   const at = (name) => `${prefix}${name}.json`
   return {
     async read(name) {
-      const r = await get(at(name), { access: 'private', useCache: false })
+      // Larger files come compressed, with a weak tag (W/"…") that a later write would refuse. Ask for the plain file.
+      const r = await get(at(name), { access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' } })
       if (!r || r.statusCode !== 200) return { data: null, tag: null }
-      return { data: await new Response(r.stream).json(), tag: r.blob.etag }
+      return { data: await new Response(r.stream).json(), tag: r.blob.etag.replace(/^W\//, '') }
     },
     // Only overwrites the version that was read, so two people saving at once cannot lose each other's work.
     async write(name, data, tag) {

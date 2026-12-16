@@ -12,6 +12,7 @@
     "check": "node tools/check.mjs",
     "admin": "node tools/create-admin.mjs",
     "check:api": "node tools/check-api.mjs",
+    "check:store": "node --env-file=.env.local tools/check-store.mjs",
     "check:admin": "node tools/check-admin.mjs"
   },
   "dependencies": {

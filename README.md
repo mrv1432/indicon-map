@@ -54,4 +54,4 @@ The `.blend` roads are the walkable surface and the buildings are obstacles (`to
 - **Locations**: `src/admin/locations.js`. Pins, entrances and lifts of all places, and all venues, moved with the arrows. `data/places.json` stays the original; moved points are kept under `places` in `content.json` and laid over it by `placesWith` in `src/content.js`. The building a pin stands in gives the place its outline, floors and entrance.
 - **Lost admin password**: `vercel env pull .env.local`, then `npm run admin -- <user name> "<full name>" --live`. The login is written to `.admin-login.txt`, which git ignores.
 - **Locally**: `npm run admin -- me "My Name"`, then `npm run dev` and open `/admin`. Local data stays in `.data/`.
-- **Checks**: `npm run check:api`, and after a build `npm run check:admin` and `npm run check`.
+- **Checks**: `npm run check:api`, `npm run check:store` (saves to the hosted storage in a throwaway folder; needs `.env.local`), and after a build `npm run check:admin` and `npm run check`.
