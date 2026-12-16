@@ -60,7 +60,8 @@ export class CampusMap {
     this.#puck()
     this.#pins()
     this.#taps()
-    new ResizeObserver(() => this.resize()).observe(canvas)
+    this.sizes = new ResizeObserver(() => this.resize())
+    this.sizes.observe(canvas)
     this.resize()
   }
 
@@ -183,8 +184,16 @@ export class CampusMap {
   }
 
   #pins() {
-    this.pins = this.places.filter((p) => p.top).map((p) => this.#pin(p))
+    this.setPlaces(this.places)
     document.fonts?.ready.then(() => { this.pins.forEach((n) => { n.w = 0 }); this.draw() })
+  }
+
+  // Called again when places have been moved.
+  setPlaces(places) {
+    this.places = places
+    for (const n of this.pins ?? []) if (n !== this.lone?.pin) n.b.remove()
+    this.pins = [...places.filter((p) => p.top).map((p) => this.#pin(p)), ...(this.lone ? [this.lone.pin] : [])]
+    this.draw()
   }
 
   #pin(p) {
@@ -235,7 +244,7 @@ export class CampusMap {
     this.tint.uBoxes.value = boxes.length
     const see = this.ready && hall && place?.levels ? place : null
     this.hollow.value = see ? 1 : 0
-    this.holo.show(this.solid, see, hall?.level, hall && `${hall.storey[0].toUpperCase()}${hall.storey.slice(1)}: ${hall.name}`, hall?.pos)
+    this.holo.show(this.solid, see, hall?.level, hall?.storey && `${hall.storey[0].toUpperCase()}${hall.storey.slice(1)}: ${hall.name}`, hall?.pos, hall?.way ?? true)
     this.tagEls.forEach((t) => t.e.remove())
     this.tagEls = this.holo.tags.map((t) => {
       const e = document.createElement('div')
@@ -247,14 +256,21 @@ export class CampusMap {
     this.draw()
   }
 
-  // Dim the campus and look at the building from the side, where the floors can be told apart.
-  floorView(on, ms = 1100) {
+  // Dim the campus so the building glows.
+  dusk(on) {
     this.dimTo = on ? 1 : 0
-    this.holo.moving = on && !calm && !!this.hall?.level
+    this.holo.alive = on && !calm
+    this.holo.moving = this.holo.alive && !!this.hall?.level
     document.body.classList.toggle('night', on)
+    this.draw()
+  }
+
+  // Dusk, and a look at the building from the side, where the floors can be told apart.
+  floorView(on, ms = 1100) {
+    this.dusk(on)
     if (on) {
       const p = this.places.find((q) => q.id === this.selected)
-      if (!p?.levels) { this.dimTo = 0; return }
+      if (!p?.levels) return this.dusk(false)
       const roof = p.levels.at(-1), pts = []
       for (const [cx, cy, hx, hy, deg] of p.boxes) {
         const c = Math.cos(rad(deg)), s = Math.sin(rad(deg))
@@ -284,6 +300,15 @@ export class CampusMap {
       this.lone = { mark, pin }
     }
     this.draw()
+  }
+
+  // Give the graphics memory back when the window around the map closes.
+  dispose() {
+    this.gone = true
+    this.sizes.disconnect()
+    this.controls.dispose()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
   }
 
   setPad(left, bottom) {
@@ -363,13 +388,14 @@ export class CampusMap {
   }
 
   draw() {
-    if (this.queued) return
+    if (this.queued || this.gone) return
     this.queued = true
     requestAnimationFrame((t) => this.#frame(t))
   }
 
   #frame(t) {
     this.queued = false
+    if (this.gone) return
     if (this.flight) {
       const { from, to, t0, ms } = this.flight
       const k = Math.min(1, Math.max(0, (t - t0) / ms)), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2
@@ -385,7 +411,7 @@ export class CampusMap {
       this.dim.value = calm ? this.dimTo : this.dim.value + (this.dimTo - this.dim.value) * 0.09
       this.draw()
     } else this.dim.value = this.dimTo
-    if (this.holo.moving && this.holo.ride) { this.holo.tick(t / 1000); this.draw() }
+    if (this.holo.alive && this.holo.group.visible) { this.holo.tick(t / 1000); this.draw() }
     if (this.puck.visible) {
       const s = this.camera.position.distanceTo(this.puck.position) * (this.arrow.visible ? 0.0165 : 0.0115)
       this.arrow.scale.setScalar(s); this.dot.scale.setScalar(s)
@@ -423,6 +449,11 @@ export class CampusMap {
   #layout() {
     const top = this.topInset || 12
     const boxes = this.#floors(top)
+    // Nothing may cover the arrows while something is being moved.
+    if (this.clear) {
+      const v = this.clear.clone().project(this.camera), x = (v.x + 1) / 2 * this.w, y = (1 - v.y) / 2 * this.h
+      boxes.push([x - 100, y - 130, x + 100, y + 70])
+    }
     const rank = ({ p }) => (p.id === this.selected ? 8 : 0) + (p.id === this.origin ? 6 : 0) + (p.venue ? 3 : 0) + (p.start ? 1 : 0)
     const order = [...this.pins].sort((a, b) => rank(b) - rank(a))
     const far = this.camera.position.distanceTo(this.controls.target) > 95
@@ -431,7 +462,7 @@ export class CampusMap {
       const v = n.pos.clone().project(this.camera)
       const x = (v.x + 1) / 2 * this.w, y = (1 - v.y) / 2 * this.h
       // With a pin on the exact spot, the building's own label would only cover it.
-      const covers = n.p.id === this.selected && !n.p.open && this.pinned
+      const covers = n.p.id === this.hidden || (n.p.id === this.selected && !n.p.open && this.pinned)
       let show = !covers && this.ready && v.z < 1 && !(far && r < 1 && !this.allPins) && !(this.quiet && r < 3)
       if (show) {
         if (!n.w) { n.b.hidden = false; n.w = n.b.offsetWidth }

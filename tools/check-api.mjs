@@ -5,6 +5,8 @@ import path from 'node:path'
 import { createApp } from '../server/app.mjs'
 import { fileStore, Conflict } from '../server/store.mjs'
 import { newSecret, newUser } from '../server/auth.mjs'
+import { placesWith, venueIn } from '../src/content.js'
+import base from '../data/places.json' with { type: 'json' }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'indicon-')), store = fileStore(dir)
 const FIRST = 'first-pass-word', OWN = 'a much longer one 7'
@@ -57,6 +59,23 @@ await call(helper, 'DELETE', `sessions/${s.id}`)
 ok((await call(helper, 'DELETE', 'venues/raman')).ok, 'an empty venue can')
 const after = await call(null, 'GET', 'content')
 ok(after.venues.length === 13 && after.sessions.length === pub.sessions.length && !JSON.stringify(after).includes('Helper One'), 'visitors see changes, but not who made them')
+
+// Moved places
+const put = (places, venues = {}) => call(helper, 'PUT', 'locations', { places, venues })
+ok((await call(null, 'PUT', 'locations', {})).status === 401, 'no login: moving places refused')
+ok((await put({ 'main-gate': { top: [43.111, -12, 2.5] } })).places['main-gate'].top[0] === 43.11, 'editor moves a place')
+const bad1 = await put({ 'main-gate': { top: [999, 0, 2] } }), bad2 = await put({ nowhere: { door: [1, 1] } }), bad3 = await put({ __proto__x: null }), bad4 = await put({ 'a-block': { door: [1, 'x'] } })
+ok([bad1, bad2, bad3, bad4].every((r) => r.status === 400), 'impossible spots and unknown places refused')
+ok((await put({ 'a-block': { door: [19, -7] } }, { newton: { place: 'library', level: 99, pos: null } })).status === 400 && !(await call(null, 'GET', 'content')).places['a-block'], 'one bad change means nothing is saved')
+const both = await put({ 'a-block': { door: [19, -7] } }, { newton: { place: 'library', level: 2, pos: [15, 11] } }), seen = await call(null, 'GET', 'content')
+ok(both.venues.find((x) => x.id === 'newton').name === 'Newton Hall' && seen.venues.find((x) => x.id === 'newton').pos[0] === 15 && seen.places['a-block'].door[0] === 19 && !JSON.stringify(seen).includes('Helper One'), 'places and venues saved together; visitors see them without names')
+ok(!(await put({ 'a-block': null })).places['a-block'], 'a place can be put back')
+// The pin decides the building
+const at = (id, e) => placesWith(base, { [id]: e }).find((p) => p.id === id), b0 = (id) => base.find((p) => p.id === id)
+ok(at('b-block', { top: [25, -3, 2.7] }).boxes === b0('c-block').boxes && at('b-block', { top: [25, -3, 2.7] }).door === b0('c-block').door, 'a pin dropped on another building takes over its outline and entrance')
+ok(!at('b-block', { top: [5, 30, 1] }).boxes && at('b-block', { top: [5, 30, 1] }).door[1] === 30, 'a pin on open ground has no building, and directions lead to it')
+ok(at('courts', { top: [26, -29, 2] }).levels?.length === 4, 'a place without a building gets one when dropped inside it')
+ok(venueIn({ level: 5, pos: [0, 0] }, b0('a-block')).level === 2 && venueIn({ level: 5, pos: [0, 0] }, b0('a-block')).pos === null, 'a venue is fitted to the building its place has now')
 
 ok((await call(helper, 'POST', 'venues', { name: 'Evil' }, { origin: 'https://evil.example' })).status === 403, 'requests from other sites refused')
 await call(boss, 'PATCH', `users/${add.user.id}`, { active: false })

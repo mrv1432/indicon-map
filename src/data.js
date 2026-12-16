@@ -1,9 +1,9 @@
 import programme from '../data/programme.json'
-import places from '../data/places.json'
-import { seed, floorName } from './content.js'
+import base from '../data/places.json'
+import { seed, floorName, placesWith, venueIn } from './content.js'
 
-export { places }
-export const placeById = Object.fromEntries(places.map((p) => [p.id, p]))
+// Every place on campus, with its points where the organisers have put them.
+export let places = base, placeById = {}
 
 // Venues and events come from the dashboard. Until they arrive, use the last copy seen on this phone,
 // or the one built into the site, so the map also opens without a connection.
@@ -13,9 +13,11 @@ const KEPT = 'indicon-content'
 
 function apply(c) {
   rev = c.rev
+  places = placesWith(base, c.places)
+  placeById = Object.fromEntries(places.map((p) => [p.id, p]))
   halls = {}
-  for (const v of c.venues) {
-    const inBuilding = placeById[v.place]
+  for (const raw of c.venues) {
+    const inBuilding = placeById[raw.place], v = venueIn(raw, inBuilding)
     if (!inBuilding && !v.pos) continue
     // A venue in the open air is its own place on the map.
     const place = inBuilding ?? { id: v.id, name: v.name, note: 'Open air', door: v.pos, top: [...v.pos, 0.6], open: true }

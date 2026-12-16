@@ -2,6 +2,9 @@
 import { init, importNavMesh, NavMeshQuery } from '@recast-navigation/core'
 import navmeshUrl from './assets/navmesh.bin?url'
 import { METRES } from './geo.js'
+import { within } from './content.js'
+
+export { within }
 
 const PACE = 75 // metres a minute, the figure the official programme page uses
 const NEAR = { x: 6, y: 3, z: 6 }
@@ -70,12 +73,6 @@ export function heading(r, s0, s1) {
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
-
-// Is p within a building's walls, give or take pad (both in model units)?
-export const within = (p, place, pad = 0) => (place.boxes || []).some(([cx, cy, hx, hy, deg]) => {
-  const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), x = p[0] - cx, y = p[1] - cy
-  return Math.abs(x * c + y * s) < hx + pad && Math.abs(-x * s + y * c) < hy + pad
-})
 
 export function landmark(p, places, skip = [], bd = 4.2) {
   let best = null

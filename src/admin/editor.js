@@ -1,15 +1,14 @@
 // Add or change an event or a venue: a form beside the 3D window, kept in step with each other.
-import places from '../../data/places.json'
 import { floorName } from '../content.js'
 import { icon } from '../icons.js'
-import { esc, cap, placeById, data, send, note, onSubmit, ask, venueById, spotText, venueText, clashes, shell } from './main.js'
+import { esc, cap, places, placeById, data, send, note, onSubmit, ask, venueById, spotText, venueText, clashes, shell } from './main.js'
 
 const KINDS = ['Paper presentations', 'Talks', 'Keynote', 'Plenary', 'Workshop', 'Online presentations']
 let ed = null
 
 export function closeEditor(force = false) {
   if (!ed) return
-  if (force || !ed.dirty) { const { dlg } = ed; ed = null; dlg.close(); dlg.remove(); document.body.classList.remove('night'); return }
+  if (force || !ed.dirty) { const { dlg, picker } = ed; ed = null; picker?.dispose(); dlg.close(); dlg.remove(); document.body.classList.remove('night'); return }
   ask('Leave without saving?', 'Your changes will be lost.', 'Leave').then((y) => { if (y) closeEditor(true) })
 }
 addEventListener('beforeunload', (e) => { if (ed?.dirty) e.preventDefault() })
@@ -18,7 +17,7 @@ const buildingOptions = (v) => `${v.place || v.pos ? '' : '<option value="" sele
 
 function venueOptions(on) {
   const o = (v, text) => `<option value="${v}" ${v === on ? 'selected' : ''}>${esc(text)}</option>`, by = {}
-  for (const v of data.venues) (by[v.place ?? ''] ??= []).push(v)
+  for (const { id, place } of data.venues) (by[place ?? ''] ??= []).push(venueById(id))
   return `${on ? '' : '<option value="" selected disabled>Choose a venue</option>'}<option value="+new">New venue…</option>${o('online', 'Online')}
     ${Object.keys(by).sort((a, b) => by[b].length - by[a].length).map((p) => `<optgroup label="${esc(p ? placeById[p].name : 'Open air')}">${by[p].map((v) => o(v.id, `${v.name}${p ? ` (${floorName(v.level)})` : ''}`)).join('')}</optgroup>`).join('')}
     <optgroup label="A whole building">${places.map((p) => o(p.id, p.name)).join('')}</optgroup>`

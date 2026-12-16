@@ -23,11 +23,25 @@ export const boxGlsl = `
     return false;
   }`
 
+// Distance on the ground to the building's outline: below zero inside, above zero outside.
+const awayGlsl = `
+  float away(vec3 p) {
+    float best = 1e3;
+    for (int i = 0; i < 3; i++) {
+      if (i >= uBoxes) break;
+      vec2 d = p.xz - uBox[i].xy, r = uRot[i];
+      vec2 q = abs(vec2(d.x * r.x - d.y * r.y, d.x * r.y + d.y * r.x)) - uBox[i].zw;
+      best = min(best, length(max(q, 0.)) + min(max(q.x, q.y), 0.));
+    }
+    return best;
+  }`
+const GLOW = 3.2 // how far the light spills over the ground
+
 // A pin standing on the floor, its tip on the spot.
-export function marker([x, y], h) {
+export function marker([x, y], h, tint = 0xe0263c) {
   const g = new THREE.Group(), mat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true })
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 24).rotateX(Math.PI), mat(0xe0263c)); cone.position.y = 0.25
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 16), mat(0xe0263c)); head.position.y = 0.6
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 24).rotateX(Math.PI), mat(tint)); cone.position.y = 0.25
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 16), mat(tint)); head.position.y = 0.6
   const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), mat(0xffffff)); eye.position.y = 0.6
   g.add(cone, head, eye)
   g.children.forEach((c, i) => { c.renderOrder = 10 + i })
@@ -40,8 +54,9 @@ export class Hologram {
     this.group = new THREE.Group()
     this.group.visible = false
     scene.add(this.group)
-    this.cache = {}
-    this.uniforms = { ...boxes, uTime: { value: 0 }, uLow: { value: 0 }, uHigh: { value: 1 } }
+    this.plates = {}
+    this.shells = {}
+    this.uniforms = { ...boxes, uTime: { value: 0 }, uLow: { value: 0 }, uHigh: { value: 1 }, uRoof: { value: 1 } }
     this.shell = new THREE.ShaderMaterial({
       uniforms: this.uniforms, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
       vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
@@ -64,6 +79,79 @@ export class Hologram {
     )
     this.rider.renderOrder = 9
     this.group.add(this.rider)
+    this.way = [[0xffffff, 8, 7], [0x2350e6, 5, 8]].map(([color, linewidth, order]) => {
+      const l = new Line2(new LineGeometry(), new LineMaterial({ color, linewidth, depthTest: false, transparent: true }))
+      l.renderOrder = order
+      l.frustumCulled = false
+      return l
+    })
+    this.pin = marker([0, 0], 0)
+    this.group.add(...this.way, this.pin)
+    this.#light()
+  }
+
+  // The glow: light spilling over the ground and rising along the walls, gold at the floor to go to.
+  #light() {
+    const mat = (fragmentShader) => new THREE.ShaderMaterial({
+      uniforms: this.uniforms, transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fragmentShader,
+      vertexShader: 'varying vec3 vAt; void main() { vec4 p = modelMatrix * vec4(position, 1.); vAt = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    })
+    const pulse = 'float pulse = .86 + .14 * sin(uTime * 2.1);'
+    this.halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat(`varying vec3 vAt; uniform float uTime; ${boxGlsl} ${awayGlsl}
+      void main() {
+        float d = away(vAt); ${pulse}
+        float a = d < 0. ? .30 : .80 * pow(max(0., 1. - d / ${GLOW.toFixed(1)}), 2.4);
+        a += .55 * (1. - smoothstep(0., .16, abs(d)));
+        gl_FragColor = vec4(mix(vec3(.10, .40, 1.), vec3(.55, .88, 1.), 1. - smoothstep(0., .5, abs(d))), a * pulse);
+        #include <colorspace_fragment>
+      }`))
+    this.halo.renderOrder = 3
+    this.wallMat = mat(`varying vec3 vAt; uniform float uTime, uLow, uHigh, uRoof; ${boxGlsl} ${awayGlsl}
+      void main() {
+        if (away(vAt) < .04) discard;
+        ${pulse}
+        float up = vAt.y / uRoof, mid = (uLow + uHigh) * .5, span = max(.01, (uHigh - uLow) * .5);
+        float lit = 1. - smoothstep(.5, 1.35, abs(vAt.y - mid) / span);
+        float a = .05 + .20 * pow(1. - up, 2.) + .30 * (1. - smoothstep(0., .06, abs(uRoof - vAt.y)));
+        gl_FragColor = vec4(mix(vec3(.30, .72, 1.), vec3(1., .74, .2), lit), (a + .30 * lit) * pulse);
+        #include <colorspace_fragment>
+      }`)
+    this.walls = new THREE.Group()
+    this.group.add(this.halo, this.walls)
+  }
+
+  #shine({ boxes, levels }) {
+    const roof = levels.at(-1), reach = Math.max(...boxes.map(([, , hx, hy]) => Math.hypot(hx, hy))) + GLOW
+    const xs = boxes.map((b) => b[0]), ys = boxes.map((b) => b[1]), mid = (v) => (Math.min(...v) + Math.max(...v)) / 2
+    this.halo.position.set(mid(xs), 0.13, -mid(ys))
+    this.halo.scale.set(Math.max(...xs) - Math.min(...xs) + reach * 2, 1, Math.max(...ys) - Math.min(...ys) + reach * 2)
+    this.uniforms.uRoof.value = roof
+    this.walls.traverse((w) => w.geometry?.dispose())
+    this.walls.clear()
+    for (const [cx, cy, hx, hy, deg = 0] of boxes) {
+      const g = new THREE.Group(), x = hx + 0.07, z = hy + 0.07
+      g.position.set(cx, roof / 2, -cy)
+      g.rotation.y = deg * Math.PI / 180
+      for (const [w, px, pz, turn] of [[x, 0, z, 0], [x, 0, -z, 0], [z, x, 0, Math.PI / 2], [z, -x, 0, Math.PI / 2]]) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, roof).rotateY(turn).translate(px, 0, pz), this.wallMat)
+        m.renderOrder = 6
+        m.frustumCulled = false
+        g.add(m)
+      }
+      this.walls.add(g)
+    }
+  }
+
+  // In at the door, across to the lift or stairs, and up. Where exactly the lift stands is indicative.
+  path({ door, shaft, levels }, level, spot = null) {
+    const y = Math.max(levels[level ?? 0], 0.16) + 0.05
+    const pts = [door[0], 0.16, -door[1], shaft[0] + 0.001, 0.16, -shaft[1]]
+    if (level) pts.push(shaft[0], y, -shaft[1])
+    if (spot) pts.push(spot[0], y, -spot[1])
+    for (const l of this.way) { l.geometry.dispose(); l.geometry = new LineGeometry().setPositions(pts) }
+    this.pin.visible = !!spot
+    if (spot) this.pin.position.set(spot[0], y, -spot[1])
+    this.ride = { x: shaft[0], z: -shaft[1], from: 0.2, to: y + 0.01 }
   }
 
   // Triangles of the campus mesh that touch the building; the shader trims them to the box exactly.
@@ -107,41 +195,27 @@ export class Hologram {
   }
 
   // spot is the venue's exact place on its floor, when the organisers have set one.
-  show(meshes, place, level, name, spot = null) {
+  // Without a level the whole building glows and no floor is picked out; way shows the path inside.
+  show(meshes, place, level, name, spot = null, way = true) {
     this.group.visible = !!place
     this.moving = false
     this.tags = []
     if (!place) return
-    const key = `${place.id}/${level}/${spot ?? ''}`
-    for (const c of Object.values(this.cache)) c.visible = false
-    const { levels, shaft, door, plates } = place
+    const { levels, plates } = place, outline = JSON.stringify(place.boxes), key = `${outline}/${level}`
     const low = levels[level], high = levels[level + 1]
-    if (!this.cache[key]) {
-      const g = new THREE.Group()
-      this.shells ??= {}
-      this.shells[place.id] ??= this.#cut(meshes, place)
-      const rects = plates || place.boxes.slice(0, 1)
+    this.shells[outline] ??= this.group.add(this.#cut(meshes, place)).children.at(-1)
+    if (!this.plates[key]) {
+      const g = this.plates[key] = new THREE.Group(), rects = plates || place.boxes.slice(0, 1)
       levels.forEach((y, i) => rects.forEach((r) => g.add(this.#plate(r, Math.max(y, 0.16), i === level))))
-      // In at the door, across to the lift or stairs, and up. Where exactly the lift stands is indicative.
-      const y = Math.max(low, 0.16) + 0.05
-      const pts = [door[0], 0.16, -door[1], shaft[0], 0.16, -shaft[1]]
-      if (level) pts.push(shaft[0], y, -shaft[1])
-      if (spot) pts.push(spot[0], y, -spot[1])
-      for (const [color, linewidth, order] of [[0xffffff, 8, 7], [0x2350e6, 5, 8]]) {
-        const l = new Line2(new LineGeometry().setPositions(pts), new LineMaterial({ color, linewidth, depthTest: false, transparent: true }))
-        l.renderOrder = order
-        l.frustumCulled = false
-        g.add(l)
-      }
-      if (spot) g.add(marker(spot, y))
       this.group.add(g)
-      this.cache[key] = g
     }
-    this.cache[key].visible = true
-    for (const [id, s] of Object.entries(this.shells)) { if (s.parent !== this.group) this.group.add(s); s.visible = id === place.id }
-    this.uniforms.uLow.value = level ? low : 0
-    this.uniforms.uHigh.value = high
-    this.ride = { x: shaft[0], z: -shaft[1], from: 0.2, to: Math.max(low, 0.16) + 0.06 }
+    for (const [k, g] of Object.entries(this.plates)) g.visible = k === key
+    for (const [k, m] of Object.entries(this.shells)) m.visible = k === outline
+    this.uniforms.uLow.value = level === null ? -9 : level ? low : 0
+    this.uniforms.uHigh.value = level === null ? -8 : high
+    if (this.lit !== outline) { this.lit = outline; this.#shine(place) }
+    this.path(place, level, spot)
+    for (const l of this.way) l.visible = way
     this.tick(0)
     const [cx, cy, hx, hy, deg = 0] = place.boxes[0]
     const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180)

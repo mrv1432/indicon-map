@@ -1,15 +1,23 @@
 import '@fontsource-variable/overpass/wght.css'
 import './admin.css'
-import places from '../../data/places.json'
-import { floorName } from '../content.js'
+import base from '../../data/places.json'
+import { floorName, placesWith, venueIn } from '../content.js'
 import { icon } from '../icons.js'
 import { openEditor, closeEditor } from './editor.js'
+import { locationsView, leaveLocations, closeLocations } from './locations.js'
 
 const app = document.getElementById('app')
 export const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 export const cap = (s) => s[0].toUpperCase() + s.slice(1)
-export const placeById = Object.fromEntries(places.map((p) => [p.id, p]))
-export const data = { venues: [], sessions: [] }
+export const data = { venues: [], sessions: [], places: {} }
+// Every place with its points where people have put them.
+export let places = base, placeById = {}
+export function applyPlaces(edits = {}) {
+  data.places = edits
+  places = placesWith(base, edits)
+  placeById = Object.fromEntries(places.map((p) => [p.id, p]))
+}
+applyPlaces()
 let me = null, users = [], tab = 'events', day = '', find = ''
 
 /* ---------- talking to the server ---------- */
@@ -21,7 +29,7 @@ async function api(method, path, body) {
     j = await r.json()
   } catch { throw new Error('No connection to the server. Check your internet and try again.') }
   if (r.ok) return j
-  if (j.code === 'signin' && me) { me = null; closeEditor(true); loginView('Your login has ended. Please sign in again.') }
+  if (j.code === 'signin' && me) { me = null; closeEditor(true); closeLocations(); loginView('Your login has ended. Please sign in again.') }
   if (j.code === 'password') passwordView()
   throw new Error(j.error || 'Something went wrong. Try again.')
 }
@@ -92,7 +100,9 @@ function passwordView() {
 
 async function enter() {
   if (me.mustChange) return passwordView()
-  Object.assign(data, await api('GET', 'data'))
+  const got = await api('GET', 'data')
+  Object.assign(data, got)
+  applyPlaces(got.places)
   if (me.role === 'admin') users = (await api('GET', 'users')).users
   else if (tab === 'users') tab = 'events'
   shell()
@@ -102,7 +112,7 @@ async function enter() {
 
 const days = () => [...new Set(data.sessions.map((s) => s.day))].sort()
 const dayName = (d) => new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '')
-export const venueById = (id) => data.venues.find((v) => v.id === id)
+export const venueById = (id) => { const v = data.venues.find((x) => x.id === id); return v && venueIn(v, placeById[v.place]) }
 export const spotText = (v) => !v.place ? 'Open air' : `${placeById[v.place].short || placeById[v.place].name}, ${floorName(v.level)}`
 export const venueText = (id) => id === 'online' ? 'Online' : venueById(id)?.name ?? placeById[id]?.name ?? 'No venue'
 const inOrder = (a, b) => (a.day + a.from + a.track.padStart(4)).localeCompare(b.day + b.from + b.track.padStart(4), 'en', { numeric: true })
@@ -115,9 +125,10 @@ export const clashes = (s) => s.venue === 'online' || !s.venue || !s.from || !s.
 export function shell(on) {
   if (typeof on === 'string') day = on
   const t = (id, name) => `<button data-tab="${id}" ${tab === id ? 'aria-current="page"' : ''}>${name}</button>`
-  app.innerHTML = `<header class="bar"><div class="brand">${logo}<b>INDICON map</b></div><nav>${t('events', 'Events')}${t('venues', 'Venues')}${me.role === 'admin' ? t('users', 'Users') : ''}</nav>
+  app.innerHTML = `<header class="bar"><div class="brand">${logo}<b>INDICON map</b></div><nav>${t('events', 'Events')}${t('venues', 'Venues')}${t('locations', 'Locations')}${me.role === 'admin' ? t('users', 'Users') : ''}</nav>
     <details class="who"><summary>${esc(me.name)}</summary><div><a href="/" target="_blank">Open the map</a><button data-do="password">Change password</button><button data-do="logout">Sign out</button></div></details></header><main class="page"></main>`
-  ;({ events: eventsView, venues: venuesView, users: usersView })[tab]()
+  if (tab === 'locations') locationsView(app.querySelector('main'))
+  else ({ events: eventsView, venues: venuesView, users: usersView })[tab]()
 }
 
 function eventsView() {
@@ -142,7 +153,7 @@ function eventsView() {
 
 function venuesView() {
   const by = {}
-  for (const v of data.venues) (by[v.place ?? ''] ??= []).push(v)
+  for (const { id, place } of data.venues) (by[place ?? ''] ??= []).push(venueById(id))
   app.querySelector('main').innerHTML = `<div class="top"><h1>Venues</h1><button class="primary" data-venue="">Add venue</button></div>
     ${Object.keys(by).sort((a, b) => by[b].length - by[a].length).map((p) => `<section class="slot"><h2>${esc(p ? placeById[p].name : 'Open air')}</h2>${by[p].sort((a, b) => b.level - a.level || a.name.localeCompare(b.name)).map((v) => {
       const n = data.sessions.filter((s) => s.venue === v.id).length
@@ -187,6 +198,7 @@ document.addEventListener('click', async (e) => {
   for (const d of document.querySelectorAll('.who[open]')) if (!d.contains(e.target) || b) d.open = false
   if (!b) return
   const d = b.dataset
+  if ((d.tab || d.do) && !await leaveLocations()) return
   if (d.tab) { tab = d.tab; find = ''; shell() }
   else if (d.day) { day = d.day; find = ''; eventsView() }
   else if ('event' in d) openEditor('event', data.sessions.find((s) => s.id === d.event), day)

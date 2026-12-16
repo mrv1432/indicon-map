@@ -1,12 +1,13 @@
 // The dashboard's API. One request handler, used by api/index.js on Vercel and by vite.config.js locally.
 import programme from '../data/programme.json' with { type: 'json' }
-import places from '../data/places.json' with { type: 'json' }
-import { seed } from '../src/content.js'
+import base from '../data/places.json' with { type: 'json' }
+import { seed, placesWith } from '../src/content.js'
 import { Conflict } from './store.mjs'
 import { hash, verify, tempPassword, newId, makeToken, readToken, newUser } from './auth.mjs'
 
 const HOURS = 12, COOKIE = 'indicon_session'
-const placeById = Object.fromEntries(places.map((p) => [p.id, p]))
+const placeIds = new Set(base.map((p) => p.id))
+const placesOf = (content) => Object.fromEntries(placesWith(base, content.places).map((p) => [p.id, p]))
 
 class Fail extends Error { constructor(status, message, code) { super(message); Object.assign(this, { status, code }) } }
 const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers } })
@@ -22,14 +23,18 @@ const text = (v, label, max, required = false) => {
 }
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '').replace(/hall$/, '').slice(0, 30)
 
-function venueFrom(b) {
+const onMap = (p, n) => Array.isArray(p) && p.length === n && p.every(Number.isFinite) && Math.abs(p[0] - 1) <= 58 && Math.abs(p[1] - 3) <= 50
+const round = (p) => p.map((v) => Math.round(v * 100) / 100)
+
+function venueFrom(b, content) {
+  const placeById = placesOf(content)
   const name = text(b.name, 'Venue name', 60, true)
   const place = b.place || null
-  if (place && !placeById[place]) throw new Fail(400, 'Choose a building from the list.')
+  if (place && !placeIds.has(place)) throw new Fail(400, 'Choose a building from the list.')
   let pos = null
   if (b.pos) {
-    if (!Array.isArray(b.pos) || b.pos.length !== 2 || !b.pos.every(Number.isFinite) || Math.abs(b.pos[0] - 1) > 58 || Math.abs(b.pos[1] - 3) > 50) throw new Fail(400, 'That spot is outside the campus map.')
-    pos = b.pos.map((v) => Math.round(v * 100) / 100)
+    if (!onMap(b.pos, 2)) throw new Fail(400, 'That spot is outside the campus map.')
+    pos = round(b.pos)
   }
   if (!place && !pos) throw new Fail(400, 'Choose a building, or place the venue on the map.')
   const top = place ? Math.max(0, (placeById[place].levels?.length ?? 2) - 2) : 0
@@ -38,13 +43,25 @@ function venueFrom(b) {
   return { name, place, level, pos, note: text(b.note, 'Directions note', 60) }
 }
 
+// The points of a place that were moved; null puts it back where it was.
+function placeFrom(b) {
+  if (b === null) return null
+  const out = {}
+  for (const [k, n] of [['top', 3], ['door', 2], ['shaft', 2]]) {
+    if (b?.[k] === undefined) continue
+    if (!onMap(b[k], n) || (n === 3 && (b[k][2] < 0 || b[k][2] > 15))) throw new Fail(400, 'That spot is outside the campus map.')
+    out[k] = round(b[k])
+  }
+  return Object.keys(out).length ? out : null
+}
+
 function sessionFrom(b, content) {
   const day = text(b.day, 'Date', 10, true), from = text(b.from, 'Start time', 5, true), to = text(b.to, 'End time', 5, true)
   if (!/^20\d\d-\d\d-\d\d$/.test(day) || Number.isNaN(Date.parse(day))) throw new Fail(400, 'Date is not valid.')
   if (![from, to].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) throw new Fail(400, 'Times must look like 09:30.')
   if (to <= from) throw new Fail(400, 'The end time must be after the start time.')
   const venue = text(b.venue, 'Venue', 40, true)
-  if (venue !== 'online' && !placeById[venue] && !content.venues.some((v) => v.id === venue)) throw new Fail(400, 'Choose a venue from the list.')
+  if (venue !== 'online' && !placeIds.has(venue) && !content.venues.some((v) => v.id === venue)) throw new Fail(400, 'Choose a venue from the list.')
   return { day, from, to, venue, track: text(b.track, 'Track', 8).toUpperCase(), kind: text(b.kind, 'Type', 40, true), title: text(b.title, 'Title', 400, true), chairs: text(b.chairs, 'Speakers or chairs', 400) }
 }
 
@@ -85,8 +102,8 @@ export function createApp(getStore, { secure = true, onChange = async () => {} }
 
     if (kind === 'content' && m === 'GET') {
       const { data } = await load(store)
-      const bare = ({ by, at, ...x }) => x
-      return json({ rev: data.rev, updatedAt: data.updatedAt, venues: data.venues.map(bare), sessions: data.sessions.map(bare) }, 200,
+      const bare = ({ by, at, ...x }) => x, places = Object.fromEntries(Object.entries(data.places ?? {}).map(([k, p]) => [k, bare(p)]))
+      return json({ rev: data.rev, updatedAt: data.updatedAt, places, venues: data.venues.map(bare), sessions: data.sessions.map(bare) }, 200,
         { 'cache-control': 'public, max-age=0, must-revalidate', 'vercel-cdn-cache-control': 'max-age=120, stale-while-revalidate=600', 'vercel-cache-tag': 'content' })
     }
 
@@ -138,10 +155,10 @@ export function createApp(getStore, { secure = true, onChange = async () => {} }
 
     if (kind === 'venues') {
       if (m === 'POST') {
-        const v = venueFrom(body)
         return saved(await change(store, 'content', (c) => {
+          const v = venueFrom(body, c)
           if (c.venues.some((x) => x.name.toLowerCase() === v.name.toLowerCase() && x.place === v.place)) throw new Fail(409, 'There is already a venue with this name there.')
-          const base = slug(v.name) || 'venue', used = new Set([...c.venues.map((x) => x.id), ...places.map((p) => p.id), 'online'])
+          const base = slug(v.name) || 'venue', used = new Set([...c.venues.map((x) => x.id), ...placeIds, 'online'])
           let vid = base
           for (let i = 2; used.has(vid); i++) vid = base + i
           const made = { id: vid, ...v, ...stamp }
@@ -150,14 +167,32 @@ export function createApp(getStore, { secure = true, onChange = async () => {} }
         }))
       }
       if (m === 'PUT') {
-        const v = venueFrom(body)
-        return saved(await change(store, 'content', (c) => Object.assign(c.venues.find((x) => x.id === id) ?? (() => { throw new Fail(404, 'This venue no longer exists.') })(), v, stamp)))
+        return saved(await change(store, 'content', (c) => Object.assign(c.venues.find((x) => x.id === id) ?? (() => { throw new Fail(404, 'This venue no longer exists.') })(), venueFrom(body, c), stamp)))
       }
       if (m === 'DELETE') return saved(await change(store, 'content', (c) => {
         const n = c.sessions.filter((s) => s.venue === id).length
         if (n) throw new Fail(409, `${n} event${n > 1 ? 's are' : ' is'} still in this venue. Move or delete ${n > 1 ? 'them' : 'it'} first.`)
         c.venues = c.venues.filter((x) => x.id !== id)
         return { ok: true }
+      }))
+    }
+
+    // Everything moved in the 3D window, saved in one go: all of it or nothing.
+    if (kind === 'locations' && m === 'PUT') {
+      return saved(await change(store, 'content', (c) => {
+        c.places ??= {}
+        for (const [pid, p] of Object.entries(body.places ?? {})) {
+          if (!placeIds.has(pid)) throw new Fail(400, 'This place is not on the map.')
+          const e = placeFrom(p)
+          if (e) c.places[pid] = { ...e, ...stamp }
+          else delete c.places[pid]
+        }
+        for (const [vid, v] of Object.entries(body.venues ?? {})) {
+          const old = c.venues.find((x) => x.id === vid)
+          if (!old) throw new Fail(404, 'One of these venues no longer exists. Reload the page.')
+          Object.assign(old, venueFrom({ ...old, place: v?.place, level: v?.level, pos: v?.pos }, c), stamp)
+        }
+        return { places: c.places, venues: c.venues }
       }))
     }
 

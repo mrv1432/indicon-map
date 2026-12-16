@@ -29,9 +29,9 @@ Live at https://indicon-map.vercel.app (Vercel project `indicon-map`, team `gane
 ## To confirm on site
 
 - **Newton hall** is placed in the Digital Library, as the organisers confirmed. The official programme page still says G Block.
-- **Lift and stairs**: the blue line inside a building goes to `shaft` in `data/places.json`. These positions are estimates, not surveyed.
+- **Lift and stairs**: the blue line inside a building goes to `shaft` in `data/places.json`, unless it was moved in the dashboard under Locations. The original positions are estimates, not surveyed.
 - **D2101 to D2103** are shown on the 1st floor, as in the official programme.
-- **Stadium Gate 3**: the route ends at the large west portico. If Gate 3 is another door, change `door` of `stadium`. Doors in the model: west (19.5, -31.0), north (22.1, -24.5) and (29.3, -22.7), east (33.4, -27.7), south (24.8, -35.6) and (32.0, -33.9).
+- **Stadium Gate 3**: the route ends at the large west portico. If Gate 3 is another door, move the stadium's entrance in the dashboard under Locations. Doors in the model: west (19.5, -31.0), north (22.1, -24.5) and (29.3, -22.7), east (33.4, -27.7), south (24.8, -35.6) and (32.0, -33.9).
 - **D Block**: the model has no path to its door, so a short link was added from the library forecourt.
 
 Run `npm run bake` after changing a door. It fails if a place cannot be reached from the main gate.
@@ -51,6 +51,7 @@ The `.blend` roads are the walkable surface and the buildings are obstacles (`to
 - **Data**: two private JSON files in Vercel Blob (`content.json`, `users.json`). Before the first save the map uses `data/programme.json`.
 - **Roles**: editors change events and venues; admins also manage users. New users get a one-time password and choose their own when they first sign in.
 - **3D picker**: `src/admin/picker.js`. Tap a building, then tap the floor or drag the arrows.
+- **Locations**: `src/admin/locations.js`. Pins, entrances and lifts of all places, and all venues, moved with the arrows. `data/places.json` stays the original; moved points are kept under `places` in `content.json` and laid over it by `placesWith` in `src/content.js`. The building a pin stands in gives the place its outline, floors and entrance.
 - **Lost admin password**: `vercel env pull .env.local`, then `npm run admin -- <user name> "<full name>" --live`. The login is written to `.admin-login.txt`, which git ignores.
 - **Locally**: `npm run admin -- me "My Name"`, then `npm run dev` and open `/admin`. Local data stays in `.data/`.
 - **Checks**: `npm run check:api`, and after a build `npm run check:admin` and `npm run check`.
