@@ -1,12 +1,13 @@
 // Phone-size walkthrough of the built site. Usage: npm run build && npm run check [-- <screenshot folder>]
+// Set SITE=https://... to check a hosted copy instead.
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 import fs from 'node:fs'
 
 const out = process.argv[2]
 if (out) fs.mkdirSync(out, { recursive: true })
-const server = await preview({ preview: { port: 4179 }, logLevel: 'error' })
-const base = 'http://localhost:4179/'
+const server = process.env.SITE ? null : await preview({ preview: { port: 4179 }, logLevel: 'error' })
+const base = process.env.SITE ? process.env.SITE.replace(/\/*$/, '/') : 'http://localhost:4179/'
 const browser = await chromium.launch({ channel: 'msedge', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] })
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }
 const problems = []
@@ -155,6 +156,6 @@ for (const [w, h] of [[320, 568], [844, 390], [1366, 768]]) {
 }
 
 await browser.close()
-server.httpServer.close()
+server?.httpServer.close()
 console.log(problems.length ? `\n${problems.length} problem(s)` : '\nAll checks passed')
 process.exit(problems.length ? 1 : 0)

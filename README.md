@@ -10,7 +10,13 @@ Phone-first 3D map with walking directions to every INDICON hall. It is a static
 | `npm run check` | Phone-size walkthrough of the build: every hall, GPS, offline |
 | `npm run bake` | Rebuild the navmesh from `tools/walkable.json` |
 
-After `npm run sync`, run `npm run build` and upload `dist/` again.
+## Hosting
+
+Live at https://indicon-map.vercel.app (Vercel project `indicon-map`, team `ganesha9`). Pushing to GitHub does not update the site. To publish a change:
+
+1. `npm run sync` if the programme changed
+2. `npx vercel deploy --prod`
+3. `npm run check` with the environment variable `SITE=https://indicon-map.vercel.app` to test the live copy
 
 ## Links for QR codes and the programme page
 
