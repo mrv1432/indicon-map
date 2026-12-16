@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>INDICON 2026 campus map</title>
+<meta name="description" content="Find your INDICON 2026 hall on the Sairam campus: programme, 3D map and walking directions.">
+<meta name="theme-color" content="#dfe9e2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffc629'/%3E%3Cpath d='M9 24V13a4 4 0 0 1 4-4h9m0 0-5-5m5 5-5 5' transform='translate(0 2)' fill='none' stroke='%23112b2b' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="scene" tabindex="0" aria-label="3D map of the Sairam campus. Drag to move, use two fingers to turn and zoom."></canvas>
+<div id="labels"></div>
+
+<div id="banner" hidden aria-live="polite"></div>
+<div id="toast" role="status" hidden></div>
+
+<div id="tools">
+  <button id="t-locate"></button>
+  <button id="t-north" aria-label="Turn the map to north"></button>
+</div>
+
+<section id="sheet" aria-label="Directions and programme">
+  <button id="grip" aria-label="Resize panel"><span></span></button>
+  <div id="body"></div>
+</section>
+
+<div id="navbar" hidden></div>
+<noscript>This map needs JavaScript. The programme is also at events.sairam.edu.in/indicon/programme.</noscript>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

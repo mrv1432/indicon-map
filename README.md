@@ -1,0 +1,39 @@
+# INDICON 2026 campus map
+
+Phone-first 3D map with walking directions to every INDICON hall. It is a static site: upload the contents of `dist/` to any **HTTPS** host. Phones only share their location over HTTPS.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Run locally |
+| `npm run sync` | Copy the latest sessions from the official programme page into `data/programme.json` |
+| `npm run build` | Build `dist/` |
+| `npm run check` | Phone-size walkthrough of the build: every hall, GPS, offline |
+| `npm run bake` | Rebuild the navmesh from `tools/walkable.json` |
+
+After `npm run sync`, run `npm run build` and upload `dist/` again.
+
+## Links for QR codes and the programme page
+
+`?to=apple&from=main-gate` opens a route directly.
+
+- Halls: `vrr alpha beta apple tesla delta ssr mainauditorium d2101 d2102 d2103 newton`
+- Places (also valid for `from`): the `id` values in `data/places.json`
+- `?now=2026-12-18T10:00` rehearses a given moment
+
+## To confirm on site
+
+- **Newton hall** is placed in the Digital Library, as the organisers confirmed. The official programme page still says G Block.
+- **Lift and stairs**: the blue line inside a building goes to `shaft` in `data/places.json`. These positions are estimates, not surveyed.
+- **D2101 to D2103** are shown on the 1st floor, as in the official programme.
+- **Stadium Gate 3**: the route ends at the large west portico. If Gate 3 is another door, change `door` of `stadium`. Doors in the model: west (19.5, -31.0), north (22.1, -24.5) and (29.3, -22.7), east (33.4, -27.7), south (24.8, -35.6) and (32.0, -33.9).
+- **D Block**: the model has no path to its door, so a short link was added from the library forecourt.
+
+Run `npm run bake` after changing a door. It fails if a place cannot be reached from the main gate.
+
+## How it works
+
+The hologram is cut out of the campus model by the `boxes` of a place. `levels` holds the height of each floor, ground first and the roof last, so a hall on the "3rd floor" lights `levels[3]`. `view` is the direction the camera looks from.
+
+Live guidance keeps the arrow on the route and ignores small GPS errors. Two fixes in a row more than 22 to 45 m away (depending on GPS accuracy) give a new route. GPS cannot tell which floor someone is on, so the floor view opens within 20 m of the door.
+
+The `.blend` roads are the walkable surface and the buildings are obstacles (`tools/extract_walkable.py`). Recast bakes them into `navmesh.bin`, and Detour finds the path on the phone. GPS is matched to the model using 12 OpenStreetMap landmarks (`tools/fit_geo.py`); the median error is about 10 m, on top of the phone's own.
