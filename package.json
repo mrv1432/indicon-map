@@ -9,10 +9,15 @@
     "preview": "vite preview --port 4173",
     "bake": "node tools/bake-navmesh.mjs",
     "sync": "node tools/sync-programme.mjs",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "admin": "node tools/create-admin.mjs",
+    "check:api": "node tools/check-api.mjs",
+    "check:admin": "node tools/check-admin.mjs"
   },
   "dependencies": {
     "@fontsource-variable/overpass": "^5.3.1",
+    "@vercel/blob": "^2.9.0",
+    "@vercel/functions": "^4.0.1",
     "recast-navigation": "^0.44.0",
     "three": "^0.187.0"
   },

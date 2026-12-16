@@ -23,6 +23,18 @@ export const boxGlsl = `
     return false;
   }`
 
+// A pin standing on the floor, its tip on the spot.
+export function marker([x, y], h) {
+  const g = new THREE.Group(), mat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true })
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.5, 24).rotateX(Math.PI), mat(0xe0263c)); cone.position.y = 0.25
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 16), mat(0xe0263c)); head.position.y = 0.6
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), mat(0xffffff)); eye.position.y = 0.6
+  g.add(cone, head, eye)
+  g.children.forEach((c, i) => { c.renderOrder = 10 + i })
+  g.position.set(x, h, -y)
+  return g
+}
+
 export class Hologram {
   constructor(scene, boxes) {
     this.group = new THREE.Group()
@@ -94,31 +106,34 @@ export class Hologram {
     return g
   }
 
-  show(meshes, place, level, name) {
+  // spot is the venue's exact place on its floor, when the organisers have set one.
+  show(meshes, place, level, name, spot = null) {
     this.group.visible = !!place
     this.moving = false
     this.tags = []
     if (!place) return
-    const key = `${place.id}/${level}`
+    const key = `${place.id}/${level}/${spot ?? ''}`
     for (const c of Object.values(this.cache)) c.visible = false
-    const { levels, shaft, door } = place
+    const { levels, shaft, door, plates } = place
     const low = levels[level], high = levels[level + 1]
     if (!this.cache[key]) {
       const g = new THREE.Group()
       this.shells ??= {}
       this.shells[place.id] ??= this.#cut(meshes, place)
-      const rects = place.plates || place.boxes.slice(0, 1)
+      const rects = plates || place.boxes.slice(0, 1)
       levels.forEach((y, i) => rects.forEach((r) => g.add(this.#plate(r, Math.max(y, 0.16), i === level))))
       // In at the door, across to the lift or stairs, and up. Where exactly the lift stands is indicative.
       const y = Math.max(low, 0.16) + 0.05
       const pts = [door[0], 0.16, -door[1], shaft[0], 0.16, -shaft[1]]
       if (level) pts.push(shaft[0], y, -shaft[1])
+      if (spot) pts.push(spot[0], y, -spot[1])
       for (const [color, linewidth, order] of [[0xffffff, 8, 7], [0x2350e6, 5, 8]]) {
         const l = new Line2(new LineGeometry().setPositions(pts), new LineMaterial({ color, linewidth, depthTest: false, transparent: true }))
         l.renderOrder = order
         l.frustumCulled = false
         g.add(l)
       }
+      if (spot) g.add(marker(spot, y))
       this.group.add(g)
       this.cache[key] = g
     }

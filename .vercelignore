@@ -1,0 +1,6 @@
+node_modules
+dist
+.vercel
+.env*
+.data
+.admin-login.txt

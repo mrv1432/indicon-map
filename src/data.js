@@ -1,59 +1,63 @@
 import programme from '../data/programme.json'
 import places from '../data/places.json'
+import { seed, floorName } from './content.js'
 
 export { places }
 export const placeById = Object.fromEntries(places.map((p) => [p.id, p]))
-export const syncedOn = programme.syncedOn
 
-const BUILDINGS = {
-  'Dr Abdul Kalam Digital Library': 'library',
-  'Leo Muthu Stadium': 'stadium',
-  'D Block': 'd-block',
-  'G Block': 'library', // how the official programme lists Newton hall's part of the library
-}
-const key = (s) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
-const tidyFloor = (f) => f.replace(/GATE (\d+)\s*-\s*Ground floor/i, 'Gate $1, ground floor')
+// Venues and events come from the dashboard. Until they arrive, use the last copy seen on this phone,
+// or the one built into the site, so the map also opens without a connection.
+export let halls = {}, sessions = [], DAYS = []
+let rev = -1
+const KEPT = 'indicon-content'
 
-export const halls = {}
-export const sessions = programme.sessions.map((s, i) => {
-  const online = s.hall === 'Online'
-  const wholeBuilding = BUILDINGS[s.hall]
-  let hall = null
-  if (!online && !wholeBuilding) {
-    const id = key(s.hall).replace(/hall$/, '')
-    hall = halls[id] ??= {
-      id,
-      name: s.hall.replace(/\bhall\b/, 'Hall'),
-      place: BUILDINGS[s.building],
-      floor: tidyFloor(s.floor),
-      level: /ground/i.test(s.floor) ? 0 : parseInt(s.floor, 10),
-      alias: placeById[BUILDINGS[s.building]]?.name === s.building ? null : s.building,
-    }
-    if (!hall.place) console.warn('No building on the map for', s.building)
+function apply(c) {
+  rev = c.rev
+  halls = {}
+  for (const v of c.venues) {
+    const inBuilding = placeById[v.place]
+    if (!inBuilding && !v.pos) continue
+    // A venue in the open air is its own place on the map.
+    const place = inBuilding ?? { id: v.id, name: v.name, note: 'Open air', door: v.pos, top: [...v.pos, 0.6], open: true }
+    const floor = inBuilding ? [v.note, floorName(v.level)].filter(Boolean).join(', ') : v.note || 'open air'
+    halls[v.id] = { ...v, place, floor, storey: floorName(v.level), level: v.level }
   }
-  return { ...s, i, online, hall, place: hall?.place ?? wholeBuilding ?? null }
-})
+  sessions = c.sessions.map((s) => ({ ...s, online: s.venue === 'online', hall: halls[s.venue] ?? null, place: halls[s.venue]?.place ?? placeById[s.venue] ?? null }))
+    .sort((a, b) => (a.day + a.from + a.track.padStart(4)).localeCompare(b.day + b.from + b.track.padStart(4), 'en', { numeric: true }))
+  DAYS = [...new Set(sessions.map((x) => x.day))].sort().map((day) => ({ day, name: new Date(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' }).replace(',', '') }))
+}
+{
+  const built = seed(programme)
+  let kept = null
+  try { kept = JSON.parse(localStorage.getItem(KEPT)) } catch { /* private mode or damaged copy */ }
+  try { apply(kept?.rev > 0 ? kept : built) } catch { apply(built) }
+}
+
+// Resolves true when there is something new to show.
+export async function refresh() {
+  const r = await fetch('/api/content')
+  if (!r.ok) throw new Error(`content ${r.status}`)
+  const c = await r.json()
+  if (c.rev === rev) return false
+  apply(c)
+  try { localStorage.setItem(KEPT, JSON.stringify(c)) } catch { /* nothing to keep it in */ }
+  return true
+}
 
 // A destination is a hall or a place; both resolve to a place on the map.
 export function target(id) {
-  if (halls[id]) return { id, hall: halls[id], place: placeById[halls[id].place], name: halls[id].name }
-  if (placeById[id]) return { id, hall: null, place: placeById[id], name: placeById[id].name }
+  if (Object.hasOwn(halls, id)) return { id, hall: halls[id], place: halls[id].place, name: halls[id].name }
+  if (Object.hasOwn(placeById, id)) return { id, hall: null, place: placeById[id], name: placeById[id].name }
   return null
 }
 
 export function inside(t) {
-  if (!t.hall) return null
-  const { name, floor } = t.hall
-  if (t.place.id === 'library') return { icon: 'lift', text: `Take the lift to the ${floor}, then ${name}` }
-  if (t.place.id === 'stadium') return { icon: 'door', text: `Follow the signs to ${floor}: ${name}` }
-  return { icon: 'stairs', text: `Go up to the ${floor}, then ${name}` }
+  if (!t.hall || t.place.open) return null
+  const { name, floor, storey, level, note } = t.hall
+  if (!level) return { icon: 'door', text: note ? `Follow the signs to ${floor}: ${name}` : `${name} is on the ground floor` }
+  const then = note ? `, ${note}, then ${name}` : `, then ${name}`
+  return t.place.lift ? { icon: 'lift', text: `Take the lift to the ${storey}${then}` } : { icon: 'stairs', text: `Go up to the ${storey}${then}` }
 }
-
-export const DAYS = [
-  { day: '2026-12-18', name: 'Fri 18' },
-  { day: '2026-12-19', name: 'Sat 19' },
-  { day: '2026-12-20', name: 'Sun 20' },
-]
 
 // Campus time is India time whatever the phone is set to. ?now=2026-12-18T10:00 is for rehearsals.
 const fake = new URLSearchParams(location.search).get('now')

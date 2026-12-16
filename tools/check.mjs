@@ -1,9 +1,23 @@
 // Phone-size walkthrough of the built site. Usage: npm run build && npm run check [-- <screenshot folder>]
 // Set SITE=https://... to check a hosted copy instead.
 import { chromium } from 'playwright-core'
-import { preview } from 'vite'
+import { preview, runnerImport } from 'vite'
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
+const places = JSON.parse(fs.readFileSync(new URL('../data/places.json', import.meta.url)))
+const { toModel } = (await runnerImport(fileURLToPath(new URL('../src/geo.js', import.meta.url)))).module
+// GPS position of the middle of a building: the map's own conversion, solved backwards.
+const inBlock = (id) => places.find((q) => q.id === id).boxes[0].slice(0, 2)
+function at(p, accuracy = 9) {
+  let c = [12.9603, 80.0575]
+  for (let i = 0, h = 1e-5; i < 20; i++) {
+    const o = toModel(...c), a = toModel(c[0] + h, c[1]).map((v, k) => (v - o[k]) / h), b = toModel(c[0], c[1] + h).map((v, k) => (v - o[k]) / h)
+    const det = a[0] * b[1] - b[0] * a[1], dx = p[0] - o[0], dy = p[1] - o[1]
+    c = [c[0] + (dx * b[1] - b[0] * dy) / det, c[1] + (a[0] * dy - dx * a[1]) / det]
+  }
+  return { latitude: c[0], longitude: c[1], accuracy }
+}
 const out = process.argv[2]
 if (out) fs.mkdirSync(out, { recursive: true })
 const server = process.env.SITE ? null : await preview({ preview: { port: 4179 }, logLevel: 'error' })
@@ -116,6 +130,28 @@ console.log('      near the library:', (await p.locator('#navbar').innerText()).
 if (await p.locator('#navbar [data-floor]').count()) await p.locator('#navbar [data-floor]').click()
 await p.waitForTimeout(1500)
 expect(await p.locator('.level.on').innerText() === '3rd floor: Tesla Hall', 'live guidance ends on the 3rd floor')
+await p.context().close()
+
+// 5b. Already inside the building: no outdoor route, straight to the floor
+p = await open('?to=d2102&from=me', { permissions: ['geolocation'], geolocation: at(inBlock('d-block')) })
+await p.waitForSelector('.in')
+expect(/1st floor/.test(await p.locator('.in').innerText()) && /You are in D Block/.test(await p.locator('.in').innerText()), 'inside D Block: goes straight to the 1st floor')
+expect(await p.locator('.steps li').count() === 0 && await p.locator('.sum').count() === 0, 'inside D Block: no walking route')
+await p.waitForTimeout(1500)
+expect(await p.locator('.level.on').innerText() === '1st floor: D2102', 'inside D Block: floor view opens by itself')
+await shot(p, '09b-inside')
+await p.locator('[data-says="out"]').click()
+expect(await p.locator('.sum').count() === 1 || /arrived|entrance|outside/i.test(await p.locator('#body').innerText()), 'the way to the entrance is still available')
+await p.locator('[data-says="in"]').click()
+expect(await p.locator('.in').count() === 1, 'a visitor can say they are already inside')
+await p.context().close()
+p = await open('?to=d2102&from=d-block')
+expect(await p.locator('.in').count() === 1, 'starting point D Block: goes straight to the floor')
+await p.context().close()
+p = await open('?to=tesla&from=me', { permissions: ['geolocation'], geolocation: at(inBlock('d-block')) })
+await p.waitForSelector('.sum')
+expect(await p.locator('.steps li').count() > 2, 'inside another building: route to the library from its door')
+await shot(p, '09c-other-building')
 await p.context().close()
 
 // 6. Off campus and blocked location both fall back to step by step

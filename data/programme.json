@@ -1,18 +1,6 @@
 {
- "syncedOn": "2026-12-16T05:42:11.618Z",
+ "syncedOn": "2026-12-16T09:39:22.631Z",
  "sessions": [
-  {
-   "day": "2026-12-18",
-   "from": "09:30",
-   "to": "11:00",
-   "hall": "Leo Muthu Stadium",
-   "building": "",
-   "floor": "",
-   "track": "",
-   "kind": "Plenary",
-   "title": "Inaugural",
-   "chairs": ""
-  },
   {
    "day": "2026-12-18",
    "from": "09:30",
@@ -170,6 +158,18 @@
    "chairs": ""
   },
   {
+   "day": "2026-12-18",
+   "from": "13:00",
+   "to": "16:00",
+   "hall": "Leo Muthu Stadium",
+   "building": "",
+   "floor": "",
+   "track": "",
+   "kind": "Plenary",
+   "title": "Inaugural",
+   "chairs": ""
+  },
+  {
    "day": "2026-12-19",
    "from": "09:30",
    "to": "12:30",
@@ -311,7 +311,7 @@
    "track": "B10",
    "kind": "Online presentations",
    "title": "Mixed-online",
-   "chairs": "Dr N Karhik,NIT PY · Dr Nareshkumar"
+   "chairs": "Dr N Karthik,NIT PY · Dr Nareshkumar"
   },
   {
    "day": "2026-12-19",

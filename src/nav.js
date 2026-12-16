@@ -71,6 +71,12 @@ export function heading(r, s0, s1) {
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 
+// Is p within a building's walls, give or take pad (both in model units)?
+export const within = (p, place, pad = 0) => (place.boxes || []).some(([cx, cy, hx, hy, deg]) => {
+  const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), x = p[0] - cx, y = p[1] - cy
+  return Math.abs(x * c + y * s) < hx + pad && Math.abs(-x * s + y * c) < hy + pad
+})
+
 export function landmark(p, places, skip = [], bd = 4.2) {
   let best = null
   for (const q of places) {
@@ -86,7 +92,8 @@ export function landmark(p, places, skip = [], bd = 4.2) {
   return best
 }
 
-export function steps(r, { places, from, to, inside }) {
+// leaving is the building the walk starts inside, if any.
+export function steps(r, { places, from, leaving, to, inside }) {
   const L = 1.3 // look 11 m each way when judging a turn
   const turns = []
   for (let i = 1; i < r.pts.length - 1; i++) {
@@ -102,10 +109,11 @@ export function steps(r, { places, from, to, inside }) {
     if (Math.abs(a) > 0.55) turns.push({ s, s0: s, a })
   }
   const real = turns.filter((t) => Math.abs(t.a) > 0.55)
-  const first = landmark(along(r, real[0]?.s ?? r.length).p, places, [from?.id, to.id])
+  const first = landmark(along(r, real[0]?.s ?? r.length).p, places, [from?.id, leaving?.id, to.id])
+  const goal = first && real.length ? first : to
   const out = [{
     s: 0, icon: 'up',
-    text: first && real.length ? `Walk towards ${the(first)}` : `Walk towards ${the(to)}`,
+    text: leaving ? `Leave ${the(leaving)} towards ${the(goal)}` : `Walk towards ${the(goal)}`,
   }]
   let prev = first?.id
   for (const t of real) {

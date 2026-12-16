@@ -7,7 +7,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import glbUrl from './assets/campus.glb?url'
 import { METRES } from './geo.js'
-import { Hologram, boxGlsl } from './hologram.js'
+import { Hologram, boxGlsl, marker } from './hologram.js'
 
 const ROUTE = 0x2350e6
 const UP = 0.13
@@ -60,7 +60,7 @@ export class CampusMap {
     this.#puck()
     this.#pins()
     this.#taps()
-    addEventListener('resize', () => this.resize())
+    new ResizeObserver(() => this.resize()).observe(canvas)
     this.resize()
   }
 
@@ -183,16 +183,33 @@ export class CampusMap {
   }
 
   #pins() {
-    this.pins = this.places.filter((p) => p.top).map((p) => {
-      const b = document.createElement('button')
-      b.className = 'pin' + (p.venue ? ' venue' : '')
-      b.textContent = p.short || p.name
-      b.onclick = () => this.onPlace(p.id)
-      b.hidden = true
-      this.labelRoot.append(b)
-      return { p, b, pos: new THREE.Vector3(p.top[0], p.top[2] + 0.2, -p.top[1]), w: 0 }
-    })
+    this.pins = this.places.filter((p) => p.top).map((p) => this.#pin(p))
     document.fonts?.ready.then(() => { this.pins.forEach((n) => { n.w = 0 }); this.draw() })
+  }
+
+  #pin(p) {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'pin' + (p.venue ? ' venue' : '')
+    b.textContent = p.short || p.name
+    b.onclick = () => this.onPlace(p.id)
+    b.hidden = true
+    this.labelRoot.append(b)
+    return { p, b, pos: new THREE.Vector3(p.top[0], p.top[2] + 0.2, -p.top[1]), w: 0 }
+  }
+
+  // The point at height h under the pointer.
+  under(e, h) {
+    return this.#ray(e).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -h), new THREE.Vector3())
+  }
+
+  // The point of the model itself under the pointer: a roof, a wall or the ground.
+  surface(e) { return this.#ray(e).intersectObjects(this.solid, false)[0]?.point ?? null }
+
+  #ray(e) {
+    const r = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / this.w) * 2 - 1, 1 - ((e.clientY - r.top) / this.h) * 2), this.camera)
+    return ray
   }
 
   #taps() {
@@ -200,10 +217,8 @@ export class CampusMap {
     this.canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary ? [e.clientX, e.clientY] : null })
     this.canvas.addEventListener('pointerup', (e) => {
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return
-      const ray = new THREE.Raycaster()
-      ray.setFromCamera(new THREE.Vector2((e.clientX / this.w) * 2 - 1, 1 - (e.clientY / this.h) * 2), this.camera)
-      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3())
-      if (hit) this.onTap([hit.x, -hit.z])
+      const hit = this.under(e, this.tapHeight ?? 0)
+      if (hit) this.onTap([hit.x, -hit.z], e)
     })
   }
 
@@ -220,7 +235,7 @@ export class CampusMap {
     this.tint.uBoxes.value = boxes.length
     const see = this.ready && hall && place?.levels ? place : null
     this.hollow.value = see ? 1 : 0
-    this.holo.show(this.solid, see, hall?.level, hall && `${hall.level ? hall.floor : 'Ground floor'}: ${hall.name}`)
+    this.holo.show(this.solid, see, hall?.level, hall && `${hall.storey[0].toUpperCase()}${hall.storey.slice(1)}: ${hall.name}`, hall?.pos)
     this.tagEls.forEach((t) => t.e.remove())
     this.tagEls = this.holo.tags.map((t) => {
       const e = document.createElement('div')
@@ -239,6 +254,7 @@ export class CampusMap {
     document.body.classList.toggle('night', on)
     if (on) {
       const p = this.places.find((q) => q.id === this.selected)
+      if (!p?.levels) { this.dimTo = 0; return }
       const roof = p.levels.at(-1), pts = []
       for (const [cx, cy, hx, hy, deg] of p.boxes) {
         const c = Math.cos(rad(deg)), s = Math.sin(rad(deg))
@@ -248,6 +264,24 @@ export class CampusMap {
         }
       }
       this.fly(this.fit(pts, { az: rad(p.view), tilt: rad(66), min: 12, margin: 0.7, lift: roof / 2 }), ms)
+    }
+    this.draw()
+  }
+
+  // An open-air venue has no building to highlight, so it gets a pin of its own.
+  spot(place) {
+    if (this.lone) {
+      this.scene.remove(this.lone.mark)
+      this.lone.pin.b.remove()
+      this.pins = this.pins.filter((n) => n !== this.lone.pin)
+      this.lone = null
+    }
+    if (place) {
+      const mark = marker(place.door, 0.06), pin = this.#pin({ ...place, top: [...place.door, 1.5], venue: true })
+      mark.scale.setScalar(1.6)
+      this.scene.add(mark)
+      this.pins.push(pin)
+      this.lone = { mark, pin }
     }
     this.draw()
   }
@@ -266,7 +300,7 @@ export class CampusMap {
   }
 
   resize() {
-    this.w = innerWidth; this.h = innerHeight
+    this.w = this.canvas.clientWidth || 1; this.h = this.canvas.clientHeight || 1
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.setSize(this.w, this.h, false)
     this.#lens(this.camera)
@@ -307,7 +341,7 @@ export class CampusMap {
   fly(to, ms = 800) {
     const from = this.pose()
     to.az = from.az + Math.atan2(Math.sin(to.az - from.az), Math.cos(to.az - from.az))
-    if (calm || !this.ready) { this.place(to); this.flight = null } else this.flight = { from, to, t0: performance.now(), ms }
+    if (calm || !this.ready || !ms) { this.place(to); this.flight = null } else this.flight = { from, to, t0: performance.now(), ms }
     this.draw()
   }
 
@@ -351,7 +385,7 @@ export class CampusMap {
       this.dim.value = calm ? this.dimTo : this.dim.value + (this.dimTo - this.dim.value) * 0.09
       this.draw()
     } else this.dim.value = this.dimTo
-    if (this.holo.moving) { this.holo.tick(t / 1000); this.draw() }
+    if (this.holo.moving && this.holo.ride) { this.holo.tick(t / 1000); this.draw() }
     if (this.puck.visible) {
       const s = this.camera.position.distanceTo(this.puck.position) * (this.arrow.visible ? 0.0165 : 0.0115)
       this.arrow.scale.setScalar(s); this.dot.scale.setScalar(s)
@@ -396,7 +430,9 @@ export class CampusMap {
       const r = rank(n)
       const v = n.pos.clone().project(this.camera)
       const x = (v.x + 1) / 2 * this.w, y = (1 - v.y) / 2 * this.h
-      let show = this.ready && v.z < 1 && !(far && r < 1) && !(this.quiet && r < 3)
+      // With a pin on the exact spot, the building's own label would only cover it.
+      const covers = n.p.id === this.selected && !n.p.open && this.pinned
+      let show = !covers && this.ready && v.z < 1 && !(far && r < 1 && !this.allPins) && !(this.quiet && r < 3)
       if (show) {
         if (!n.w) { n.b.hidden = false; n.w = n.b.offsetWidth }
         const b = [x - n.w / 2 - 3, y - 42, x + n.w / 2 + 3, y + 2]

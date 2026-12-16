@@ -43,3 +43,14 @@ The hologram is cut out of the campus model by the `boxes` of a place. `levels` 
 Live guidance keeps the arrow on the route and ignores small GPS errors. Two fixes in a row more than 22 to 45 m away (depending on GPS accuracy) give a new route. GPS cannot tell which floor someone is on, so the floor view opens within 20 m of the door.
 
 The `.blend` roads are the walkable surface and the buildings are obstacles (`tools/extract_walkable.py`). Recast bakes them into `navmesh.bin`, and Detour finds the path on the phone. GPS is matched to the model using 12 OpenStreetMap landmarks (`tools/fit_geo.py`); the median error is about 10 m, on top of the phone's own.
+
+## Dashboard
+
+`/admin` is where organisers change events, venues and users. Saved changes reach visitors within a few minutes; no redeploy is needed.
+
+- **Data**: two private JSON files in Vercel Blob (`content.json`, `users.json`). Before the first save the map uses `data/programme.json`.
+- **Roles**: editors change events and venues; admins also manage users. New users get a one-time password and choose their own when they first sign in.
+- **3D picker**: `src/admin/picker.js`. Tap a building, then tap the floor or drag the arrows.
+- **Lost admin password**: `vercel env pull .env.local`, then `npm run admin -- <user name> "<full name>" --live`. The login is written to `.admin-login.txt`, which git ignores.
+- **Locally**: `npm run admin -- me "My Name"`, then `npm run dev` and open `/admin`. Local data stays in `.data/`.
+- **Checks**: `npm run check:api`, and after a build `npm run check:admin` and `npm run check`.
