@@ -70,6 +70,21 @@ ok((await put({ 'a-block': { door: [19, -7] } }, { newton: { place: 'library', l
 const both = await put({ 'a-block': { door: [19, -7] } }, { newton: { place: 'library', level: 2, pos: [15, 11] } }), seen = await call(null, 'GET', 'content')
 ok(both.venues.find((x) => x.id === 'newton').name === 'Newton Hall' && seen.venues.find((x) => x.id === 'newton').pos[0] === 15 && seen.places['a-block'].door[0] === 19 && !JSON.stringify(seen).includes('Helper One'), 'places and venues saved together; visitors see them without names')
 ok(!(await put({ 'a-block': null })).places['a-block'], 'a place can be put back')
+// Added and removed places
+const desk = { new: true, name: 'Registration desk', note: 'Badges', top: [15, 11, 4.9] }
+ok((await put({ registrationdesk: desk }, { ramanujan: { new: true, name: 'Ramanujan Hall', place: 'a-block', level: 1, pos: [18, -3] } })).places.registrationdesk.name === 'Registration desk', 'a place and a venue added in one save')
+const c1 = await call(null, 'GET', 'content'), shown1 = placesWith(base, c1.places).find((p) => p.id === 'registrationdesk')
+ok(shown1.boxes === base.find((p) => p.id === 'library').boxes && c1.venues.some((x) => x.id === 'ramanujan' && x.level === 1), 'visitors get both; a place added inside a building belongs to it')
+ok((await put({ registrationdesk: desk })).status === 409, 'same place twice refused')
+ok((await put({}, { newton: { new: true, name: 'Newton Hall', place: 'library', level: 0 } })).status === 409, 'a new venue cannot overwrite an existing one')
+ok((await put({ constructor: { ...desk } })).status === 400 && (await put({ 'bad id!': { ...desk } })).status === 400 && (await put({ nameless: { new: true, top: [1, 1, 1] } })).status === 400, 'odd names refused')
+ok(/still has venues/.test((await put({ library: { removed: true } })).error), 'a building with venues cannot be removed')
+ok((await put({ 'main-gate': { removed: true } })).status === 400, 'the main gate cannot be removed')
+ok((await put({}, { newton: { removed: true } })).status === 409, 'a venue with events cannot be removed')
+const left = await put({ courts: { removed: true }, registrationdesk: { removed: true } }, { ramanujan: { removed: true } })
+ok(left.places.courts.removed && !left.places.registrationdesk && !left.venues.some((x) => x.id === 'ramanujan') && !placesWith(base, left.places).some((p) => p.id === 'courts'), 'removed places and venues are gone')
+ok((await call(helper, 'POST', 'sessions', { title: 'x', kind: 'Talks', day: '2026-12-19', from: '10:00', to: '11:00', venue: 'courts' })).status === 400, 'no event can be put at a removed place')
+ok(!(await put({ courts: null })).places.courts, 'an original place can be put back')
 // The pin decides the building
 const at = (id, e) => placesWith(base, { [id]: e }).find((p) => p.id === id), b0 = (id) => base.find((p) => p.id === id)
 ok(at('b-block', { top: [25, -3, 2.7] }).boxes === b0('c-block').boxes && at('b-block', { top: [25, -3, 2.7] }).door === b0('c-block').door, 'a pin dropped on another building takes over its outline and entrance')

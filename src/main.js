@@ -674,6 +674,7 @@ async function update() {
   try { if (!await refresh() || nav || picking) return } catch { return }
   if (!DAYS.some((d) => d.day === day)) day = DAYS[0]?.day
   map?.setPlaces(places)
+  if (!validFrom(origin)) origin = 'main-gate'
   const was = state.to
   state = { ...read(), from: read().from ?? state.from }
   if (state.to || state.to !== was) { const snap = snapTo; show(); if (was === state.to) setSheet(snap) }

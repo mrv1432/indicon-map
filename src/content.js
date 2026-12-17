@@ -1,7 +1,8 @@
 // The shape of the editable data, shared by the map, the dashboard and the server.
 // venue   { id, name, place: building id or null for open air, level, pos: [x, y] or null, note }
 // session { id, day, from, to, venue: venue id, building id or 'online', track, kind, title, chairs }
-// places  { place id: { top: [x, y, height], door: [x, y], shaft: [x, y] } }, only the points someone has moved
+// places  { place id: { top: [x, y, height], door: [x, y], shaft: [x, y] } }, only the points someone has moved;
+//         removed: true takes a place off the map; a place added in the dashboard also has name, note and food
 const BUILDINGS = {
   'Dr Abdul Kalam Digital Library': 'library',
   'Leo Muthu Stadium': 'stadium',
@@ -56,7 +57,12 @@ export function placeWith(places, p, e) {
   if (e.shaft && within(e.shaft, out, 0.3)) out.shaft = e.shaft
   return out
 }
-export const placesWith = (places, edits = {}) => places.map((p) => placeWith(places, p, edits[p.id]))
+// What a place is before anyone moved it. Added ones start as a bare pin.
+export const placeBase = (places, id, e) => places.find((p) => p.id === id)
+  ?? { id, name: e.name, note: e.note || (e.food ? 'Food' : 'On campus'), words: '', ...(e.food ? { food: true } : {}), added: true, top: e.top, door: e.top.slice(0, 2) }
+export const placesWith = (places, edits = {}) => [...places.map((p) => p.id), ...Object.keys(edits).filter((id) => edits[id]?.name && !places.some((p) => p.id === id))]
+  .filter((id) => !edits[id]?.removed).map((id) => placeWith(places, placeBase(places, id, edits[id]), edits[id]))
+export const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '').slice(0, 30)
 
 // A venue as it fits its building today, in case the building's pin has moved since.
 export function venueIn(v, place) {

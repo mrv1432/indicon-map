@@ -13,7 +13,7 @@ export function closeEditor(force = false) {
 }
 addEventListener('beforeunload', (e) => { if (ed?.dirty) e.preventDefault() })
 
-const buildingOptions = (v) => `${v.place || v.pos ? '' : '<option value="" selected disabled>Choose a building</option>'}<option value="open" ${!v.place && v.pos ? 'selected' : ''}>Open air (no building)</option>${places.filter((p) => p.boxes).map((p) => `<option value="${p.id}" ${p.id === v.place ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`
+const buildingOptions = (v) => `${v.place || v.pos ? '' : '<option value="" selected disabled>Choose a building</option>'}<option value="open" ${!v.place && v.pos ? 'selected' : ''}>Open air (no building)</option>${places.filter((p) => p.boxes && (!p.added || p.id === v.place)).map((p) => `<option value="${p.id}" ${p.id === v.place ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`
 
 function venueOptions(on) {
   const o = (v, text) => `<option value="${v}" ${v === on ? 'selected' : ''}>${esc(text)}</option>`, by = {}

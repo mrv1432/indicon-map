@@ -141,6 +141,12 @@ body:has(.space) #note { top: 74px; bottom: auto; }
 .side footer .primary { flex: 1; }
 .side .search { min-width: 0; }
 .loc { display: block; width: 100%; padding: 10px 8px 8px; border-top: 1px solid var(--line); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.head .primary { padding: 2px 16px 0; }
+.add { display: grid; gap: 14px; }
+.loc.gone { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.loc.gone b { color: var(--soft); }
+.loc.gone button { min-height: 40px; font-weight: 650; color: var(--route); }
 #locs h2 { margin: 18px 0 8px; }
 .loc:hover { background: var(--wash); }
 .loc b { font-weight: 650; }
@@ -156,6 +162,7 @@ body:has(.space) #note { top: 74px; bottom: auto; }
 .points .door { background: #12915a; }
 .points .shaft { background: #8b3fe0; }
 .link { justify-self: start; min-height: 44px; font-weight: 650; color: var(--route); }
+.link.bad { color: var(--red); }
 
 @media (max-width: 820px) {
   .bar { flex-wrap: wrap; padding: 8px 16px 0; }

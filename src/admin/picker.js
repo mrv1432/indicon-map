@@ -81,8 +81,10 @@ export class Picker {
   }
 
   choose(id) {
-    const p = this.places.find((q) => q.id === id)
+    let p = this.places.find((q) => q.id === id)
     if (!p) return
+    // A place added inside a building stands for that building.
+    if (p.added && p.boxes) { p = this.places.find((q) => !q.added && q.boxes === p.boxes) ?? p; id = p.id }
     if (id === this.value.place) return this.look()
     this.put({ place: id, level: 0, pos: p.boxes ? round(clampTo(p, p.shaft ?? p.door)) : p.door, guess: true })
   }
