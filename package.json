@@ -9,6 +9,7 @@
     "preview": "vite preview --port 4173",
     "bake": "node tools/bake-navmesh.mjs",
     "sync": "node tools/sync-programme.mjs",
+    "sync:apply": "node tools/apply-programme.mjs",
     "check": "node tools/check.mjs",
     "admin": "node tools/create-admin.mjs",
     "check:api": "node tools/check-api.mjs",

@@ -6,6 +6,7 @@ Phone-first 3D map with walking directions to every INDICON hall. It is a static
 | --- | --- |
 | `npm run dev` | Run locally |
 | `npm run sync` | Copy the latest sessions from the official programme page into `data/programme.json` |
+| `npm run sync:apply -- --live` | List what that changes on the live map; add `--write` to save it. Events edited in the dashboard are left alone |
 | `npm run build` | Build `dist/` |
 | `npm run check` | Phone-size walkthrough of the build: every hall, GPS, offline |
 | `npm run bake` | Rebuild the navmesh from `tools/walkable.json` |

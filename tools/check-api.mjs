@@ -21,7 +21,7 @@ async function call(who, method, url, body, headers = {}) {
 }
 
 const pub = await call(null, 'GET', 'content')
-ok(pub.venues.length === 12 && pub.sessions.length >= 40, 'visitors can read venues and events')
+ok(pub.venues.length === 11 && pub.sessions.length >= 40, 'visitors can read venues and events')
 ok(pub.venues.find((v) => v.id === 'newton').place === 'library', 'Newton Hall is in the Digital Library')
 for (const [m, u] of [['GET', 'data'], ['GET', 'users'], ['POST', 'venues'], ['DELETE', 'sessions/s1']]) ok((await call(null, m, u)).status === 401, `no login: ${m} ${u} refused`)
 const boss = {}
@@ -58,7 +58,7 @@ ok((await call(helper, 'DELETE', 'venues/raman')).status === 409, 'a venue with 
 await call(helper, 'DELETE', `sessions/${s.id}`)
 ok((await call(helper, 'DELETE', 'venues/raman')).ok, 'an empty venue can')
 const after = await call(null, 'GET', 'content')
-ok(after.venues.length === 13 && after.sessions.length === pub.sessions.length && !JSON.stringify(after).includes('Helper One'), 'visitors see changes, but not who made them')
+ok(after.venues.length === pub.venues.length + 1 && after.sessions.length === pub.sessions.length && !JSON.stringify(after).includes('Helper One'), 'visitors see changes, but not who made them')
 
 // Moved places
 const put = (places, venues = {}) => call(helper, 'PUT', 'locations', { places, venues })

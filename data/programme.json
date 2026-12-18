@@ -1,5 +1,5 @@
 {
- "syncedOn": "2026-12-16T09:39:22.631Z",
+ "syncedOn": "2026-12-18T03:51:46.665Z",
  "sessions": [
   {
    "day": "2026-12-18",
@@ -35,7 +35,7 @@
    "track": "A1",
    "kind": "Paper presentations",
    "title": "AI, Machine Learning, and Intelligence for Net-Zero Engineering",
-   "chairs": "Dr Arputha Vijaya Selvi-Kings · Dr.B.Latha"
+   "chairs": "Dr Arputha Vijaya Selvi-Kings · Dr.B.Sreedevi"
   },
   {
    "day": "2026-12-18",
@@ -95,7 +95,7 @@
    "track": "A6",
    "kind": "Paper presentations",
    "title": "Biomedical Engineering, Wearable Systems & Healthcare Technologies",
-   "chairs": "Dr N.Venkateswaran-SSN · Dr S.Sumathi"
+   "chairs": "Dr N.Venkateswaran-SSN · Dr.S.Rajarajan"
   },
   {
    "day": "2026-12-18",
@@ -143,19 +143,7 @@
    "track": "A10",
    "kind": "Online presentations",
    "title": "Mixed",
-   "chairs": "Dr. R. Kathiroli-MIT · Dr.Renganathan"
-  },
-  {
-   "day": "2026-12-18",
-   "from": "11:15",
-   "to": "13:00",
-   "hall": "Main auditorium",
-   "building": "Leo Muthu Stadium",
-   "floor": "GATE 3 - Ground floor",
-   "track": "",
-   "kind": "Plenary",
-   "title": "Keynote talks",
-   "chairs": ""
+   "chairs": "Dr. Suganthi · Dr.Nithya M"
   },
   {
    "day": "2026-12-18",
@@ -263,7 +251,7 @@
    "track": "B6",
    "kind": "Paper presentations",
    "title": "Robotics, Automation, Instrumentation, and Intelligent Control",
-   "chairs": "Dr. Mandar Khujekar-Pune · Dr Rayavel"
+   "chairs": "Dr. Mandar Khujekar-Pune · Dr.T.Mangayarkarasi"
   },
   {
    "day": "2026-12-19",
@@ -299,7 +287,7 @@
    "track": "B9",
    "kind": "Paper presentations",
    "title": "Cyber-Physical Systems, Digital Twins & Sustainable Smart Infrastructure",
-   "chairs": "Dr Kalpana Devi / Veltech · Dr S. Rajarajan"
+   "chairs": "Dr Kalpana Devi / Veltech · Dr S.Sumathi"
   },
   {
    "day": "2026-12-19",
@@ -371,7 +359,7 @@
    "track": "C3",
    "kind": "Paper presentations",
    "title": "Biomedical Engineering, Wearable Systems & Healthcare Technologies",
-   "chairs": "Dr Ulagapriya-Vels Univ · Dr R.Suba"
+   "chairs": "Dr Ulagapriya-Vels Univ · Dr S.Subha"
   },
   {
    "day": "2026-12-19",
@@ -419,7 +407,7 @@
    "track": "C7",
    "kind": "Paper presentations",
    "title": "Robotics, Automation, Instrumentation, and Intelligent Control",
-   "chairs": "Dr Gulam Nabi Alsath-CEG · Dr Anuradha Tomar- Delhi Univ"
+   "chairs": "Dr Kirubaveni S CEG · Dr Anuradha Tomar- Delhi Univ"
   },
   {
    "day": "2026-12-19",
@@ -557,9 +545,9 @@
    "day": "2026-12-20",
    "from": "14:00",
    "to": "16:00",
-   "hall": "Main auditorium",
-   "building": "Leo Muthu Stadium",
-   "floor": "GATE 3 - Ground floor",
+   "hall": "Apple Hall",
+   "building": "Dr Abdul Kalam Digital Library",
+   "floor": "3rd floor",
    "track": "",
    "kind": "Plenary",
    "title": "Valedictory",
